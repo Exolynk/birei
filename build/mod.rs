@@ -6,9 +6,11 @@ mod assets;
 mod css;
 mod icons;
 
-const LUCIDE_DIR: &str = "deps/lucide0-577-0";
+const LUCIDE_DIR: &str = "deps/lucide";
 const LUCIDE_SCSS_FILE: &str = "lucide.scss";
 const LUCIDE_FONT_FILE: &str = "lucide.woff2";
+const LUCIDE_TAGS_FILE: &str = "tags.json";
+const LUCIDE_VERSION_FILE: &str = "VERSION";
 const INSTRUMENT_SANS_DIR: &str = "deps/instrument_sans";
 const INSTRUMENT_SANS_FONT_FILE: &str = "InstrumentSans-VariableFont_wdth,wght.woff2";
 const INSTRUMENT_SANS_ITALIC_FONT_FILE: &str = "InstrumentSans-Italic-VariableFont_wdth,wght.woff2";
@@ -41,6 +43,8 @@ pub struct BuildPaths {
     pub output_file: PathBuf,
     pub lucide_scss: PathBuf,
     pub lucide_font: PathBuf,
+    pub lucide_tags: PathBuf,
+    pub lucide_version: PathBuf,
     pub instrument_sans_font: PathBuf,
     pub instrument_sans_italic_font: PathBuf,
     pub icon_names_rs: PathBuf,
@@ -59,6 +63,8 @@ impl BuildPaths {
         let lucide_dir = manifest_dir.join(LUCIDE_DIR);
         let lucide_scss = lucide_dir.join(LUCIDE_SCSS_FILE);
         let lucide_font = lucide_dir.join(LUCIDE_FONT_FILE);
+        let lucide_tags = lucide_dir.join(LUCIDE_TAGS_FILE);
+        let lucide_version = lucide_dir.join(LUCIDE_VERSION_FILE);
         let instrument_sans_dir = manifest_dir.join(INSTRUMENT_SANS_DIR);
         let instrument_sans_font = instrument_sans_dir.join(INSTRUMENT_SANS_FONT_FILE);
         let instrument_sans_italic_font =
@@ -77,6 +83,8 @@ impl BuildPaths {
             output_file,
             lucide_scss,
             lucide_font,
+            lucide_tags,
+            lucide_version,
             instrument_sans_font,
             instrument_sans_italic_font,
             icon_names_rs,

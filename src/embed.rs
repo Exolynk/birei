@@ -5,7 +5,7 @@ const EMBEDDED_STYLE_ID: &str = "birei-embedded-css";
 #[cfg(feature = "embedded-css")]
 const CSS: &str = include_str!("../dist/birei.css");
 #[cfg(feature = "embedded-icons")]
-const LUCIDE_FONT_WOFF2: &[u8] = include_bytes!("../deps/lucide0-577-0/lucide.woff2");
+const LUCIDE_FONT_WOFF2: &[u8] = include_bytes!("../deps/lucide/lucide.woff2");
 #[cfg(feature = "embedded-fonts")]
 const INSTRUMENT_SANS_TTF: &[u8] =
     include_bytes!("../deps/instrument_sans/InstrumentSans-VariableFont_wdth,wght.woff2");

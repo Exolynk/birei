@@ -50,18 +50,33 @@ pub(super) fn find_option_label(options: &[SelectOption], value: Option<&str>) -
         .unwrap_or_default()
 }
 
-/// Filter options by label or value against the free-text query.
+/// Filter options by label or value against the free-text query. Options that match only
+/// through their keywords follow the label and value matches.
 pub(super) fn filter_options_by_query(options: &[SelectOption], query: &str) -> Vec<SelectOption> {
     let needle = query.trim().to_lowercase();
+    if needle.is_empty() {
+        return options.to_vec();
+    }
 
-    options
+    let (direct, by_keyword): (Vec<_>, Vec<_>) = options
         .iter()
-        .filter(|option| {
-            needle.is_empty()
-                || option.label.to_lowercase().contains(&needle)
-                || option.value.to_lowercase().contains(&needle)
+        .filter_map(|option| {
+            let direct = option.label.to_lowercase().contains(&needle)
+                || option.value.to_lowercase().contains(&needle);
+            let keyword = || {
+                option
+                    .keywords
+                    .iter()
+                    .any(|keyword| keyword.contains(needle.as_str()))
+            };
+            (direct || keyword()).then_some((direct, option))
         })
-        .cloned()
+        .partition(|(direct, _)| *direct);
+
+    direct
+        .into_iter()
+        .chain(by_keyword)
+        .map(|(_, option)| option.clone())
         .collect()
 }
 

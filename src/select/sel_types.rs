@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use crate::IcnName;
 
 /// A typed option entry rendered by [`Select`](super::Select).
@@ -7,6 +9,9 @@ pub struct SelectOption {
     pub label: String,
     pub icon: Option<IcnName>,
     pub disabled: bool,
+    /// Further lowercase search terms, such as associations of an icon, matched after label
+    /// and value.
+    pub keywords: Vec<Cow<'static, str>>,
 }
 
 impl SelectOption {
@@ -16,6 +21,7 @@ impl SelectOption {
             label: label.into(),
             icon: None,
             disabled: false,
+            keywords: Vec::new(),
         }
     }
 
@@ -26,6 +32,24 @@ impl SelectOption {
 
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Adds search terms that also find this option, listed after label and value matches.
+    /// Static lowercase terms are kept without copying them.
+    pub fn keywords<I, S>(mut self, keywords: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<Cow<'static, str>>,
+    {
+        self.keywords
+            .extend(keywords.into_iter().map(Into::into).map(|keyword| {
+                if keyword.chars().any(char::is_uppercase) {
+                    Cow::Owned(keyword.to_lowercase())
+                } else {
+                    keyword
+                }
+            }));
         self
     }
 }

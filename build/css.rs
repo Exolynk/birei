@@ -10,6 +10,8 @@ pub fn track_inputs(paths: &BuildPaths, embedded_css: bool) -> Result<(), Box<dy
     // or any nested component SCSS file changes so `dist/birei.css` stays in sync.
     println!("cargo:rerun-if-changed={}", paths.lucide_scss.display());
     println!("cargo:rerun-if-changed={}", paths.lucide_font.display());
+    println!("cargo:rerun-if-changed={}", paths.lucide_tags.display());
+    println!("cargo:rerun-if-changed={}", paths.lucide_version.display());
     println!(
         "cargo:rerun-if-changed={}",
         paths.instrument_sans_font.display()
