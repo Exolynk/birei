@@ -2,7 +2,7 @@ use crate::code_example::CodeExample;
 use birei::{Card, DateTimeInput, DateTimeInputMode, Label, Size};
 use jiff::civil::{date, DateTime};
 use jiff::tz::TimeZone;
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use js_sys::{Array, Intl::DateTimeFormat, Object, Reflect};
 use leptos::prelude::*;
 use wasm_bindgen::JsValue;
@@ -116,9 +116,9 @@ pub fn DateTimePage() -> impl IntoView {
     }
 }
 
-fn local_zoned(datetime: DateTime) -> Zoned {
+fn local_zoned(datetime: DateTime) -> ZonedDateTime {
     datetime
-        .to_zoned(browser_timezone().unwrap_or(TimeZone::UTC))
+        .to_zoned_datetime(browser_timezone().unwrap_or(TimeZone::UTC))
         .expect("example datetime should be valid in the system timezone")
 }
 
