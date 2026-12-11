@@ -1,7 +1,7 @@
 use crate::ArcOneCallback;
 use jiff::civil::{Date, DateTime, Time};
 use jiff::tz::TimeZone;
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use js_sys::{Array, Intl::DateTimeFormat, Object, Reflect};
 use leptos::ev;
 use leptos::html;
@@ -17,7 +17,7 @@ use crate::{Icon, Input, Size};
 pub fn DateTimeInput(
     /// Current timezone-aware datetime value.
     #[prop(optional, into)]
-    value: MaybeProp<Option<Zoned>>,
+    value: MaybeProp<Option<ZonedDateTime>>,
     /// Placeholder text shown when the value is empty.
     #[prop(optional, into)]
     placeholder: MaybeProp<String>,
@@ -50,7 +50,7 @@ pub fn DateTimeInput(
     class: Option<String>,
     /// Publishes changed, valid values when focus leaves the picker or Enter is pressed.
     #[prop(optional, into)]
-    on_value_change: Option<ArcOneCallback<Option<Zoned>>>,
+    on_value_change: Option<ArcOneCallback<Option<ZonedDateTime>>>,
     /// Input event handler for the native picker.
     #[prop(optional, into)]
     on_input: Option<ArcOneCallback<ev::Event>>,
@@ -193,9 +193,9 @@ fn run_picker_callback<T: 'static>(
 fn picker_value_update(
     value: &str,
     bad_input: bool,
-    current: Option<Zoned>,
+    current: Option<ZonedDateTime>,
     mode: DateTimeInputMode,
-) -> Option<Option<Zoned>> {
+) -> Option<Option<ZonedDateTime>> {
     if bad_input {
         return None;
     }
@@ -211,9 +211,9 @@ fn picker_value_update(
 /// the missing date, time, or timezone portion from the current value.
 fn picker_value_to_zoned(
     value: &str,
-    current: &Option<Zoned>,
+    current: &Option<ZonedDateTime>,
     mode: DateTimeInputMode,
-) -> Option<Zoned> {
+) -> Option<ZonedDateTime> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
         return None;
@@ -225,19 +225,21 @@ fn picker_value_to_zoned(
             let date = trimmed.parse::<Date>().ok()?;
             let time = current
                 .as_ref()
-                .map(Zoned::time)
+                .map(ZonedDateTime::time)
                 .unwrap_or_else(Time::midnight);
-            date.to_datetime(time).to_zoned(timezone).ok()
+            date.to_datetime(time).to_zoned_datetime(timezone).ok()
         }
         DateTimeInputMode::Time => {
             let time = trimmed.parse::<Time>().ok()?;
             let date = current
                 .as_ref()
-                .map(Zoned::date)
+                .map(ZonedDateTime::date)
                 .unwrap_or_else(today_local_date);
-            date.to_datetime(time).to_zoned(timezone).ok()
+            date.to_datetime(time).to_zoned_datetime(timezone).ok()
         }
-        DateTimeInputMode::DateTime => parse_datetime_local(trimmed)?.to_zoned(timezone).ok(),
+        DateTimeInputMode::DateTime => parse_datetime_local(trimmed)?
+            .to_zoned_datetime(timezone)
+            .ok(),
     }
 }
 
@@ -251,7 +253,7 @@ fn parse_datetime_local(value: &str) -> Option<DateTime> {
 
 /// Formats the current value into the exact string shape expected by the
 /// selected native picker mode.
-fn format_picker_value(value: Zoned, mode: DateTimeInputMode) -> String {
+fn format_picker_value(value: ZonedDateTime, mode: DateTimeInputMode) -> String {
     match mode {
         DateTimeInputMode::Date => value.date().strftime("%Y-%m-%d").to_string(),
         DateTimeInputMode::Time => format_picker_time(value.time()),
@@ -265,10 +267,10 @@ fn format_picker_value(value: Zoned, mode: DateTimeInputMode) -> String {
 
 /// Uses the existing value's timezone when available, otherwise the user's
 /// current system timezone.
-fn current_timezone(current: &Option<Zoned>) -> TimeZone {
+fn current_timezone(current: &Option<ZonedDateTime>) -> TimeZone {
     current
         .as_ref()
-        .map(Zoned::time_zone)
+        .map(ZonedDateTime::time_zone)
         .filter(|timezone| !timezone.is_unknown())
         .cloned()
         .or_else(browser_timezone)
@@ -300,7 +302,7 @@ fn format_picker_time(value: Time) -> String {
 /// to build a full civil datetime value.
 fn today_local_date() -> Date {
     let timezone = browser_timezone().unwrap_or(TimeZone::UTC);
-    Zoned::now().with_time_zone(timezone).date()
+    ZonedDateTime::now().with_time_zone(timezone).date()
 }
 
 /// Accessible label used by the readonly suffix trigger icon.
@@ -326,7 +328,7 @@ fn datetime_size_class_name(size: Size) -> &'static str {
 mod tests {
     use super::{picker_value_update, run_picker_callback};
     use crate::{ArcOneCallback, DateTimeInputMode};
-    use jiff::Zoned;
+    use jiff::ZonedDateTime;
     use leptos::prelude::*;
     use std::sync::{
         atomic::{AtomicUsize, Ordering},
@@ -348,7 +350,9 @@ mod tests {
     /// Unparseable nonempty entries must not be published as clearing the stored value.
     #[test]
     fn picker_value_update_ignores_unparseable_input() {
-        let current = "2026-09-01T09:30:00+00:00[UTC]".parse::<Zoned>().unwrap();
+        let current = "2026-09-01T09:30:00+00:00[UTC]"
+            .parse::<ZonedDateTime>()
+            .unwrap();
         for (mode, value) in [
             (DateTimeInputMode::Date, "2026-10"),
             (DateTimeInputMode::Time, "12:"),
@@ -361,7 +365,9 @@ mod tests {
     /// An empty picker without bad input still deliberately clears the stored value.
     #[test]
     fn picker_value_update_allows_clearing() {
-        let current = "2026-09-01T09:30:00+00:00[UTC]".parse::<Zoned>().unwrap();
+        let current = "2026-09-01T09:30:00+00:00[UTC]"
+            .parse::<ZonedDateTime>()
+            .unwrap();
         for mode in [
             DateTimeInputMode::Date,
             DateTimeInputMode::Time,
@@ -375,7 +381,9 @@ mod tests {
     /// Complete entries are published while date-only and time-only edits retain other components.
     #[test]
     fn picker_value_update_allows_complete_input() {
-        let current = "2026-09-01T09:30:00+00:00[UTC]".parse::<Zoned>().unwrap();
+        let current = "2026-09-01T09:30:00+00:00[UTC]"
+            .parse::<ZonedDateTime>()
+            .unwrap();
         for (mode, value, date, time) in [
             (
                 DateTimeInputMode::Date,
@@ -403,7 +411,9 @@ mod tests {
     /// Leaving an untouched picker must not trigger a model update or popup rebuild.
     #[test]
     fn picker_value_update_ignores_unchanged_input() {
-        let current = "2026-09-01T09:30:00+00:00[UTC]".parse::<Zoned>().unwrap();
+        let current = "2026-09-01T09:30:00+00:00[UTC]"
+            .parse::<ZonedDateTime>()
+            .unwrap();
         for (mode, value) in [
             (DateTimeInputMode::Date, "2026-09-01"),
             (DateTimeInputMode::Time, "09:30"),
@@ -417,7 +427,9 @@ mod tests {
     /// A blur following an Enter commit must not publish the same value again.
     #[test]
     fn picker_value_update_ignores_repeated_commit() {
-        let current = "2026-09-01T09:30:00+00:00[UTC]".parse::<Zoned>().unwrap();
+        let current = "2026-09-01T09:30:00+00:00[UTC]"
+            .parse::<ZonedDateTime>()
+            .unwrap();
         let committed = picker_value_update(
             "2026-10-02T12:45",
             false,

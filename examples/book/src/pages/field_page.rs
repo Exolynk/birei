@@ -5,7 +5,7 @@ use birei::{
 };
 use jiff::civil::date;
 use jiff::tz::TimeZone;
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use leptos::ev;
 use leptos::prelude::*;
 use web_sys::HtmlInputElement;
@@ -158,8 +158,8 @@ let access_label = Signal::derive(move || {
     }
 }
 
-fn local_zoned(datetime: jiff::civil::DateTime) -> Zoned {
+fn local_zoned(datetime: jiff::civil::DateTime) -> ZonedDateTime {
     datetime
-        .to_zoned(TimeZone::system())
+        .to_zoned_datetime(TimeZone::system())
         .expect("book demo datetime should be valid in the local timezone")
 }

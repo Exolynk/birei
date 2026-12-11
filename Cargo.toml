@@ -16,7 +16,7 @@ embedded-fonts = ["embedded-css", "dep:base64"]
 [dependencies]
 base64 = { version = "0.23", optional = true }
 html2md = "0.2"
-jiff = "0.2"
+jiff = "1.1"
 js-sys = "0.3"
 leptos = "0.8"
 pulldown-cmark = "0.13"

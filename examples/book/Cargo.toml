@@ -6,7 +6,7 @@ publish = false
 
 [dependencies]
 birei = { path = "../..", features = ["embedded"] }
-jiff = "0.2"
+jiff = "1.1"
 js-sys = "0.3"
 leptos = { version = "0.8", features = ["csr"] }
 leptos_router = { version = "0.8" }
