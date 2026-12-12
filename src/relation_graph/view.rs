@@ -39,6 +39,9 @@ pub fn RelationGraph(
     /// Additional class names applied to the root element.
     #[prop(optional, into)]
     class: Option<String>,
+    /// Extra controls rendered below the zoom and reset buttons.
+    #[prop(optional, into)]
+    controls: Option<ViewFn>,
 ) -> impl IntoView {
     let viewport_ref = NodeRef::<html::Div>::new();
     let scale = RwSignal::new(1.0_f64);
@@ -252,6 +255,7 @@ pub fn RelationGraph(
                     >
                         <Icon name="rotate-ccw" size=Size::Small/>
                     </Button>
+                    {controls.as_ref().map(|controls| controls.run())}
                 </div>
 
                 <div
