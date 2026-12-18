@@ -24,6 +24,7 @@ pub(crate) struct LinePoint {
     pub(crate) value: f64,
 }
 
+/// A line of a bar chart, either a curve through its points or a horizontal line.
 #[derive(Clone, PartialEq)]
 pub(crate) struct LineSeries {
     pub(crate) key: String,
@@ -31,6 +32,8 @@ pub(crate) struct LineSeries {
     pub(crate) color: String,
     pub(crate) path: String,
     pub(crate) points: Vec<LinePoint>,
+    /// Value of a horizontal line, which has no points.
+    pub(crate) level: Option<f64>,
 }
 
 #[derive(Clone, PartialEq)]

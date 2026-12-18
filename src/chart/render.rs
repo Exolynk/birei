@@ -122,6 +122,15 @@ pub(crate) fn render_layout(
                             .lines
                             .into_iter()
                             .map(|series| {
+                                let on_hover_enter = on_hover;
+                                let on_hover_move = on_hover;
+                                // curves show their values at the points
+                                let payload = series.level.map(|value| HoverPayload {
+                                    title: series.title.clone(),
+                                    group: String::new(),
+                                    value,
+                                });
+
                                 view! {
                                     <g class="birei-chart__line-group" data-key=series.key>
                                         <path
@@ -129,8 +138,21 @@ pub(crate) fn render_layout(
                                             d=series.path
                                             pathLength="1"
                                             style=format!("--birei-chart-series-color: {};", series.color)
+                                            on:pointerenter={
+                                                let payload = payload.clone();
+                                                move |event| if let Some(payload) = payload.clone() {
+                                                    on_hover_enter.run((event, payload));
+                                                }
+                                            }
+                                            on:pointermove={
+                                                let payload = payload.clone();
+                                                move |event| if let Some(payload) = payload.clone() {
+                                                    on_hover_move.run((event, payload));
+                                                }
+                                            }
+                                            on:pointerleave=move |_| on_leave.run(())
                                         >
-                                            <title>{series.title.clone()}</title>
+                                            {payload.is_none().then(|| view! { <title>{series.title.clone()}</title> })}
                                         </path>
                                         {series
                                             .points

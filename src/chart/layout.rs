@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::chart_types::{ChartData, ChartDatumKind, ChartType};
 use super::chart_utils::{
@@ -10,7 +10,8 @@ use super::internal::{
 };
 
 pub(crate) fn build_bar_layout(data: Vec<ChartData>, y_max: Option<f64>) -> BarLayout {
-    let groups = ordered_groups(&data);
+    let curves = curve_titles(&data);
+    let groups = ordered_groups(&data, &curves);
     let chart_left = 84.0;
     let chart_right = CHART_VIEWBOX_WIDTH - 28.0;
     let chart_top = 26.0;
@@ -84,64 +85,82 @@ pub(crate) fn build_bar_layout(data: Vec<ChartData>, y_max: Option<f64>) -> BarL
         })
         .collect::<Vec<_>>();
 
-    let lines = ordered_line_titles(&data)
-        .into_iter()
-        .enumerate()
-        .map(|(series_index, title)| {
-            let color = data
+    let legend = build_legend(&data);
+    let y_of = |value: f64| chart_bottom - (chart_height * (value / derived_y_max).clamp(0.0, 1.0));
+    let line_data = data
+        .iter()
+        .filter(|datum| datum.kind == ChartDatumKind::Line);
+
+    let mut lines = Vec::new();
+    for (index, datum) in line_data.clone().enumerate() {
+        let title = datum.title.clone();
+        let is_curve = is_curve_point(datum, &curves);
+        if is_curve && lines.iter().any(|line: &LineSeries| line.key == title) {
+            continue;
+        }
+        // the legend shows the same color
+        let color = datum.color.clone().unwrap_or_else(|| {
+            legend
                 .iter()
-                .find(|datum| datum.kind == ChartDatumKind::Line && datum.title == title)
-                .and_then(|datum| datum.color.clone())
-                .unwrap_or_else(|| palette_color(series_index + 5).to_string());
+                .find(|entry| entry.kind == ChartDatumKind::Line && entry.label == title)
+                .map(|entry| entry.color.clone())
+                .unwrap_or_else(|| palette_color(index).to_string())
+        });
 
-            let points = groups
-                .iter()
-                .enumerate()
-                .filter_map(|(group_index, group)| {
-                    let value = data
-                        .iter()
-                        .filter(|datum| datum.kind == ChartDatumKind::Line)
-                        .filter(|datum| datum.title == title && normalized_group(datum) == *group)
-                        .map(|datum| datum.value.max(0.0))
-                        .reduce(|acc, next| acc + next)?;
-                    let x = chart_left + (group_index as f64 * step) + (step * 0.5);
-                    let y = chart_bottom - (chart_height * (value / derived_y_max).clamp(0.0, 1.0));
-
-                    Some(LinePoint {
-                        key: format!("{title}-{group_index}"),
-                        title: title.clone(),
-                        group: group.clone(),
-                        color: color.clone(),
-                        x,
-                        y,
-                        value,
-                    })
-                })
-                .collect::<Vec<_>>();
-
-            let path = points
-                .iter()
-                .enumerate()
-                .map(|(index, point)| {
-                    if index == 0 {
-                        format!("M {:.3} {:.3}", point.x, point.y)
-                    } else {
-                        format!("L {:.3} {:.3}", point.x, point.y)
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join(" ");
-
-            LineSeries {
-                key: title.clone(),
+        if !is_curve {
+            let value = datum.value.max(0.0);
+            let y = y_of(value);
+            lines.push(LineSeries {
+                key: format!("{title}-{index}"),
                 title,
                 color,
-                path,
-                points,
-            }
-        })
-        .filter(|series| !series.points.is_empty())
-        .collect::<Vec<_>>();
+                path: format!("M {chart_left:.3} {y:.3} L {chart_right:.3} {y:.3}"),
+                points: Vec::new(),
+                level: Some(value),
+            });
+            continue;
+        }
+
+        let points = groups
+            .iter()
+            .enumerate()
+            .filter_map(|(group_index, group)| {
+                let value = line_data
+                    .clone()
+                    .filter(|datum| datum.title == title && datum.group.trim() == group)
+                    .map(|datum| datum.value.max(0.0))
+                    .reduce(|acc, next| acc + next)?;
+
+                Some(LinePoint {
+                    key: format!("{title}-{group_index}"),
+                    title: title.clone(),
+                    group: group.clone(),
+                    color: color.clone(),
+                    x: chart_left + (group_index as f64 * step) + (step * 0.5),
+                    y: y_of(value),
+                    value,
+                })
+            })
+            .collect::<Vec<_>>();
+        let path = points
+            .iter()
+            .enumerate()
+            .map(|(index, point)| {
+                let command = if index == 0 { "M" } else { "L" };
+                format!("{command} {:.3} {:.3}", point.x, point.y)
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+
+        lines.push(LineSeries {
+            key: title.clone(),
+            title,
+            color,
+            path,
+            points,
+            level: None,
+        });
+    }
 
     let grid = (0..=4)
         .map(|index| {
@@ -162,8 +181,6 @@ pub(crate) fn build_bar_layout(data: Vec<ChartData>, y_max: Option<f64>) -> BarL
             )
         })
         .collect::<Vec<_>>();
-
-    let legend = build_legend(&data);
 
     BarLayout {
         bars,
@@ -397,21 +414,15 @@ fn build_legend(data: &[ChartData]) -> Vec<LegendEntry> {
     legend
 }
 
-fn ordered_groups(data: &[ChartData]) -> Vec<String> {
-    let mut seen = HashMap::<String, usize>::new();
-    let mut groups = Vec::new();
+/// Returns the x-axis groups in the order of the data. Horizontal lines have no own group.
+fn ordered_groups(data: &[ChartData], curves: &HashSet<String>) -> Vec<String> {
+    let mut seen = HashSet::new();
 
-    for datum in data {
-        let group = normalized_group(datum);
-        if seen.contains_key(&group) {
-            continue;
-        }
-
-        seen.insert(group.clone(), groups.len());
-        groups.push(group);
-    }
-
-    groups
+    data.iter()
+        .filter(|datum| datum.kind == ChartDatumKind::Bar || is_curve_point(datum, curves))
+        .map(normalized_group)
+        .filter(|group| seen.insert(group.clone()))
+        .collect()
 }
 
 fn ordered_explicit_groups(data: &[ChartData]) -> Vec<String> {
@@ -436,23 +447,29 @@ fn ordered_explicit_groups(data: &[ChartData]) -> Vec<String> {
     groups
 }
 
-fn ordered_line_titles(data: &[ChartData]) -> Vec<String> {
-    let mut seen = HashMap::<String, usize>::new();
-    let mut titles = Vec::new();
+/// Returns the titles of all lines with values in several groups, which are drawn as a curve.
+fn curve_titles(data: &[ChartData]) -> HashSet<String> {
+    let mut first_groups = HashMap::new();
+    let mut curves = HashSet::new();
 
     for datum in data
         .iter()
-        .filter(|datum| datum.kind == ChartDatumKind::Line)
+        .filter(|datum| datum.kind == ChartDatumKind::Line && !datum.group.trim().is_empty())
     {
-        if seen.contains_key(&datum.title) {
-            continue;
+        let group = datum.group.trim();
+        if *first_groups.entry(&datum.title).or_insert(group) != group {
+            curves.insert(datum.title.clone());
         }
-
-        seen.insert(datum.title.clone(), titles.len());
-        titles.push(datum.title.clone());
     }
 
-    titles
+    curves
+}
+
+/// Returns whether a line datum is a point of a curve. Other lines are drawn horizontally.
+fn is_curve_point(datum: &ChartData, curves: &HashSet<String>) -> bool {
+    datum.kind == ChartDatumKind::Line
+        && !datum.group.trim().is_empty()
+        && curves.contains(&datum.title)
 }
 
 fn normalized_group(datum: &ChartData) -> String {
@@ -486,7 +503,85 @@ fn palette_color(index: usize) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::x_axis_label_layout;
+    use super::{build_bar_layout, x_axis_label_layout};
+    use crate::{ChartData, ChartDatumKind};
+
+    /// A line without a group spans the whole chart and adds no column.
+    #[test]
+    fn draws_ungrouped_lines_horizontally() {
+        let layout = build_bar_layout(
+            vec![
+                ChartData::new("Users", 20.0),
+                ChartData::new("Target", 50.0).line(),
+                ChartData::new("Target", 25.0).line(),
+            ],
+            None,
+        );
+
+        assert_eq!(layout.x_labels.len(), 1);
+        assert_eq!(layout.lines.len(), 2);
+        assert_ne!(layout.lines[0].key, layout.lines[1].key);
+        assert_eq!(layout.lines[0].level, Some(50.0));
+        assert_eq!(layout.lines[1].level, Some(25.0));
+        assert!(layout.lines[0].points.is_empty());
+        // the highest line reaches the top of the axis
+        assert_eq!(layout.lines[0].path, "M 84.000 26.000 L 972.000 26.000");
+    }
+
+    /// A line with a single group would only be a point, so it is horizontal as well.
+    #[test]
+    fn draws_single_values_horizontally() {
+        let layout = build_bar_layout(
+            vec![
+                ChartData::new("Users", 20.0).group("Jan"),
+                ChartData::new("Target", 10.0).group("Limit").line(),
+            ],
+            None,
+        );
+
+        assert_eq!(layout.x_labels.len(), 1);
+        assert_eq!(layout.lines[0].level, Some(10.0));
+    }
+
+    /// Values in several groups form one curve through these groups.
+    #[test]
+    fn connects_grouped_lines() {
+        let layout = build_bar_layout(
+            vec![
+                ChartData::new("Users", 20.0).group("Jan"),
+                ChartData::new("Forecast", 10.0).group("Jan").line(),
+                ChartData::new("Forecast", 30.0).group("Feb").line(),
+            ],
+            None,
+        );
+
+        assert_eq!(layout.x_labels.len(), 2);
+        assert_eq!(layout.lines.len(), 1);
+        assert_eq!(layout.lines[0].level, None);
+        let values = layout.lines[0].points.iter().map(|point| point.value);
+        assert_eq!(values.collect::<Vec<_>>(), [10.0, 30.0]);
+    }
+
+    /// Lines have the color of their legend entry, also without an explicit color.
+    #[test]
+    fn matches_line_and_legend_color() {
+        let layout = build_bar_layout(
+            vec![
+                ChartData::new("Users", 20.0),
+                ChartData::new("Target", 10.0).line(),
+                ChartData::new("Limit", 15.0).color("#ff0000").line(),
+            ],
+            None,
+        );
+
+        let legend = layout
+            .legend
+            .iter()
+            .filter(|entry| entry.kind == ChartDatumKind::Line)
+            .map(|entry| &entry.color);
+        assert!(legend.eq(layout.lines.iter().map(|line| &line.color)));
+        assert_eq!(layout.lines[1].color, "#ff0000");
+    }
 
     #[test]
     fn keeps_short_labels_horizontal() {

@@ -81,7 +81,10 @@ impl ChartData {
         self
     }
 
-    /// Renders this datum as part of a line overlay in bar charts.
+    /// Renders this datum as a line overlay in bar charts.
+    ///
+    /// Line data with the same title and different groups form a curve. A datum without a group,
+    /// or the only one with its title, is drawn as a horizontal line across the chart.
     pub fn line(mut self) -> Self {
         self.kind = ChartDatumKind::Line;
         self
