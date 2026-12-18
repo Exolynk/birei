@@ -29,53 +29,44 @@ fn safe_image_url(url: &str) -> bool {
     safe_url(url) && !url.to_ascii_lowercase().starts_with("mailto:") && !url.starts_with('#')
 }
 
-/// Formatting tags from earlier editors that are kept when they have no attributes.
-///
-/// Table cells cannot hold Markdown line breaks or lists, so the editor itself stores `<br/>`
-/// there (see `html2md`), and older content uses these tags throughout.
-const LEGACY_TAGS: &[&str] = &[
-    "br", "b", "strong", "i", "em", "u", "s", "del", "sub", "sup", "ul", "ol", "li",
-];
+/// Inline HTML tag that the editor itself stores, because Markdown has no syntax for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum InlineTag {
+    /// Line break, which `html2md` writes as `<br/>` inside table cells.
+    Break,
+    /// Opening or closing subscript or superscript tag, in normalized form.
+    Script(&'static str),
+}
 
-/// Tags that only carried styling in older content; they are dropped and their text is kept.
-const STYLE_ONLY_TAGS: &[&str] = &["span", "font"];
+impl InlineTag {
+    /// Recognizes `tag` when it is allowed and has no attributes.
+    ///
+    /// Everything else returns `None` and is shown as text, so no styles, handlers or URLs get
+    /// through.
+    pub(crate) fn parse(tag: &str) -> Option<Self> {
+        let inner = tag.trim().strip_prefix('<')?.strip_suffix('>')?.trim_end();
+        match inner.to_ascii_lowercase().as_str() {
+            "sub" => Some(Self::Script("<sub>")),
+            "/sub" => Some(Self::Script("</sub>")),
+            "sup" => Some(Self::Script("<sup>")),
+            "/sup" => Some(Self::Script("</sup>")),
+            "br" | "br/" | "br /" => Some(Self::Break),
+            _ => None,
+        }
+    }
 
-/// Maps one inline HTML tag to the HTML that may be rendered for it.
-///
-/// Returns the normalized tag for attribute-free [`LEGACY_TAGS`], an empty string for
-/// [`STYLE_ONLY_TAGS`] (with any attributes) and `None` for everything else, which is then
-/// shown as text. Kept tags never carry attributes, so no styles, handlers or URLs get through.
-pub(crate) fn legacy_inline_html(tag: &str) -> Option<String> {
-    let inner = tag.trim().strip_prefix('<')?.strip_suffix('>')?;
-    let (closing, inner) = match inner.strip_prefix('/') {
-        Some(rest) => (true, rest),
-        None => (false, inner),
-    };
-    let name_end = inner
-        .find(|c: char| !c.is_ascii_alphanumeric())
-        .unwrap_or(inner.len());
-    let (name, rest) = inner.split_at(name_end);
-    let name = name.to_ascii_lowercase();
-    if STYLE_ONLY_TAGS.contains(&name.as_str()) {
-        return Some(String::new());
-    }
-    let rest = rest.trim();
-    let self_closing = rest == "/";
-    if !LEGACY_TAGS.contains(&name.as_str()) || !(rest.is_empty() || self_closing) {
-        return None;
-    }
-    match (name.as_str(), closing, self_closing) {
-        ("br", false, _) => Some("<br />".to_owned()),
-        (_, _, true) | ("br", true, _) => None,
-        (_, true, false) => Some(format!("</{name}>")),
-        (_, false, false) => Some(format!("<{name}>")),
+    /// Returns the normalized HTML to render.
+    fn html(self) -> &'static str {
+        match self {
+            Self::Break => "<br />",
+            Self::Script(html) => html,
+        }
     }
 }
 
 /// Renders Markdown with tables and strikethrough, escaping raw HTML and dropping unsafe targets.
 ///
-/// Only the attribute-free formatting tags of [`legacy_inline_html`] are kept, so line breaks
-/// and lists in table cells still render.
+/// Only the attribute-free tags of [`InlineTag`] are kept, as the editor stores them itself.
 pub(crate) fn safe_markdown_html(value: &str, images: Images) -> String {
     let mut links = Vec::new();
     let mut kept_images = Vec::new();
@@ -84,11 +75,15 @@ pub(crate) fn safe_markdown_html(value: &str, images: Images) -> String {
         Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH,
     )
     .filter_map(|event| match event {
-        Event::InlineHtml(text) => Some(match legacy_inline_html(&text) {
-            Some(html) => Event::InlineHtml(html.into()),
+        Event::InlineHtml(text) => Some(match InlineTag::parse(&text) {
+            Some(tag) => Event::InlineHtml(tag.html().into()),
             None => Event::Text(text),
         }),
-        Event::Html(text) => Some(Event::Text(text)),
+        // A break on its own line is parsed as an HTML block.
+        Event::Html(text) => Some(match InlineTag::parse(&text) {
+            Some(InlineTag::Break) => Event::Html(InlineTag::Break.html().into()),
+            _ => Event::Text(text),
+        }),
         Event::Start(Tag::Image { ref dest_url, .. }) => {
             let allowed = images == Images::SafeSources && safe_image_url(dest_url);
             kept_images.push(allowed);
@@ -166,49 +161,58 @@ mod tests {
         assert!(!html.contains("&lt;br"));
     }
 
-    /// Attribute-free legacy formatting is kept, styling wrappers are dropped with their text kept.
+    /// A break on its own line renders as a break instead of visible text.
     #[test]
-    fn keeps_legacy_formatting_only() {
-        let html = safe_markdown_html(
-            "| a |\n|---|\n| 03.08.:<ul><li>kühl</li></ul><span style=\"color: red; font-size: 13px\">AZ: g</span><B>fett</B> |",
-            Images::Remove,
-        );
-        assert!(html.contains("03.08.:<ul><li>kühl</li></ul>AZ: g<b>fett</b>"));
-        assert!(!html.contains("span"));
-        assert!(!html.contains("style"));
+    fn renders_standalone_breaks() {
+        let html = safe_markdown_html("text\n\n<br>\n\nmore", Images::Remove);
+        assert!(html.contains("<br />"));
+        assert!(!html.contains("&lt;br"));
+    }
+
+    /// Subscript and superscript, as the editor stores them, are kept.
+    #[test]
+    fn keeps_subscript_and_superscript() {
+        let html = safe_markdown_html("H<sub>2</sub>O and m<SUP>2</SUP>", Images::Remove);
+        assert!(html.contains("H<sub>2</sub>O and m<sup>2</sup>"));
     }
 
     /// Tags with attributes or outside the list stay visible text.
     #[test]
     fn escapes_other_inline_html() {
         let html = safe_markdown_html(
-            "a <b onclick=\"alert(1)\">x</b> <li class=\"y\">z</li> <a href=\"javascript:alert(1)\">l</a> <br onmouseover=alert(1)> </br>",
+            "a <b>x</b> <span style=\"color: red\">y</span> <sub onclick=\"alert(1)\">z</sub> <a href=\"javascript:alert(1)\">l</a> <br onmouseover=alert(1)> </br>",
             Images::Remove,
         );
-        assert!(html.contains("&lt;b onclick="));
-        assert!(html.contains("&lt;li class="));
+        assert!(html.contains("&lt;b&gt;x&lt;/b&gt;"));
+        assert!(html.contains("&lt;span style="));
+        assert!(html.contains("&lt;sub onclick="));
         assert!(html.contains("&lt;a href="));
         assert!(html.contains("&lt;br onmouseover=alert(1)&gt;"));
         assert!(html.contains("&lt;/br&gt;"));
-        assert!(!html.contains("<b "));
+        assert!(!html.contains("<sub"));
         assert!(!html.contains("<a "));
     }
 
-    /// The tag mapping normalizes kept tags and rejects anything with attributes.
+    /// Allowed tags are recognized in every spelling, while anything else is rejected.
     #[test]
-    fn maps_legacy_tags() {
-        assert_eq!(legacy_inline_html("<BR>").as_deref(), Some("<br />"));
-        assert_eq!(legacy_inline_html("<br/>").as_deref(), Some("<br />"));
-        assert_eq!(legacy_inline_html("</LI>").as_deref(), Some("</li>"));
+    fn parses_inline_tags() {
+        for tag in ["<br>", "<BR>", "<br/>", "<br />"] {
+            assert_eq!(InlineTag::parse(tag), Some(InlineTag::Break));
+        }
         assert_eq!(
-            legacy_inline_html("<span style=\"x\">").as_deref(),
-            Some("")
+            InlineTag::parse("</SUB>"),
+            Some(InlineTag::Script("</sub>"))
         );
-        assert_eq!(legacy_inline_html("</span>").as_deref(), Some(""));
-        assert_eq!(legacy_inline_html("<spanx>"), None);
-        assert_eq!(legacy_inline_html("<ul/>"), None);
-        assert_eq!(legacy_inline_html("<img src=x>"), None);
-        assert_eq!(legacy_inline_html("<script>"), None);
+        for tag in [
+            "</br>",
+            "<br class=x>",
+            "<sub/>",
+            "<ul>",
+            "<span>",
+            "<script>",
+        ] {
+            assert_eq!(InlineTag::parse(tag), None);
+        }
     }
 
     /// Rejects browser URL normalization tricks and non-web schemes.

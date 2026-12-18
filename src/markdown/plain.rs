@@ -2,7 +2,7 @@
 
 use pulldown_cmark::{Event, Options, Parser, TagEnd};
 
-use super::safe::legacy_inline_html;
+use super::safe::InlineTag;
 
 /// Returns the text of `markdown` without syntax, with blocks and line breaks as single spaces.
 ///
@@ -15,13 +15,13 @@ pub fn markdown_plain_text(markdown: &str) -> String {
     );
     for event in parser {
         match event {
-            Event::InlineHtml(part) => match legacy_inline_html(&part) {
-                // Kept formatting tags such as `<br>` separate words, styling wrappers vanish.
-                Some(html) if html.is_empty() => {}
-                Some(_) => text.push(' '),
+            Event::Html(part) | Event::InlineHtml(part) => match InlineTag::parse(&part) {
+                Some(InlineTag::Break) => text.push(' '),
+                // Subscript and superscript stay part of the surrounding word.
+                Some(InlineTag::Script(_)) => {}
                 None => text.push_str(&part),
             },
-            Event::Text(part) | Event::Code(part) | Event::Html(part) => {
+            Event::Text(part) | Event::Code(part) => {
                 text.push_str(&part);
             }
             Event::SoftBreak
@@ -56,12 +56,13 @@ mod tests {
         );
     }
 
-    /// Legacy line breaks separate words and styling wrappers leave only their text.
+    /// Breaks separate words, while subscript and superscript do not.
     #[test]
-    fn drops_legacy_tags() {
+    fn handles_inline_tags() {
         assert_eq!(
-            markdown_plain_text("AZ: g<br>NZ: <span style=\"color: red\">m</span> <script>"),
-            "AZ: g NZ: m <script>"
+            markdown_plain_text("one<br>two H<sub>2</sub>O <script>"),
+            "one two H2O <script>"
         );
+        assert_eq!(markdown_plain_text("one\n\n<br>\n\ntwo"), "one two");
     }
 }
