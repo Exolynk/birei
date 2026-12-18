@@ -67,6 +67,9 @@ pub(crate) fn safe_markdown_html(value: &str, images: Images) -> String {
         Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH,
     ))
     .filter_map(|event| match event {
+        // without an own element, the text of a block after a table would be saved as a table row
+        Event::Start(Tag::HtmlBlock) => Some(Event::InlineHtml("<div>".into())),
+        Event::End(TagEnd::HtmlBlock) => Some(Event::InlineHtml("</div>\n".into())),
         Event::Html(text) | Event::InlineHtml(text) => Some(match render_known_tags(&text, true) {
             Some(html) => Event::InlineHtml(html.into()),
             None => Event::Text(text),
@@ -242,6 +245,26 @@ mod tests {
         assert_eq!(edit("<ul><li>a</li><li><b>b</b></li></ul>"), "* a\n* **b**");
         let table = edit("| a |\n|---|\n| one\\<br\\><span style=\"x\">two</span> |");
         assert!(table.ends_with("|one  <br/>two|"));
+    }
+
+    /// HTML blocks after a table stay below it when the content is edited.
+    #[test]
+    fn keeps_blocks_below_tables() {
+        let edit =
+            |markdown: &str| markdown_from_html(&safe_markdown_html(markdown, Images::SafeSources));
+        let table = "|a|\n|---|\n|1|";
+        for (block, saved) in [
+            ("<div>x</div>", "\\<div\\>x\\</div\\>"),
+            ("<p>x</p>\n\ny", "\\<p\\>x\\</p\\>\n\ny"),
+            ("<ul><li>x</li></ul>", "* x"),
+            ("<ul>\n<li>x</li>\n</ul>\n\ny", "* x\n\ny"),
+        ] {
+            let markdown = edit(&format!("{table}\n\n{block}"));
+            assert!(markdown.starts_with('|'));
+            assert!(markdown.ends_with(&format!("|\n\n{saved}")), "{markdown:?}");
+            // saving again changes nothing
+            assert_eq!(edit(&markdown), markdown);
+        }
     }
 
     /// Rejects browser URL normalization tricks and non-web schemes.
