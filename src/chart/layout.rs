@@ -48,11 +48,13 @@ pub(crate) fn build_bar_layout(data: Vec<ChartData>, y_max: Option<f64>) -> BarL
             .max(1.0)
     });
 
+    let legend = build_legend(&data);
     let bars = groups
         .iter()
         .enumerate()
         .flat_map(|(index, group)| {
             let x = chart_left + (index as f64 * step) + group_offset;
+            let legend = &legend;
             let mut stacked_height = 0.0;
 
             data.iter()
@@ -69,11 +71,7 @@ pub(crate) fn build_bar_layout(data: Vec<ChartData>, y_max: Option<f64>) -> BarL
                         key: format!("{group}-{}-{bar_index}", datum.title),
                         title: datum.title.clone(),
                         group: group.clone(),
-                        color: resolve_color(
-                            datum.color.as_deref(),
-                            datum.title.as_str(),
-                            bar_index,
-                        ),
+                        color: series_color(datum, legend),
                         x,
                         y,
                         width: bar_width,
@@ -85,7 +83,6 @@ pub(crate) fn build_bar_layout(data: Vec<ChartData>, y_max: Option<f64>) -> BarL
         })
         .collect::<Vec<_>>();
 
-    let legend = build_legend(&data);
     let y_of = |value: f64| chart_bottom - (chart_height * (value / derived_y_max).clamp(0.0, 1.0));
     let line_data = data
         .iter()
@@ -98,14 +95,7 @@ pub(crate) fn build_bar_layout(data: Vec<ChartData>, y_max: Option<f64>) -> BarL
         if is_curve && lines.iter().any(|line: &LineSeries| line.key == title) {
             continue;
         }
-        // the legend shows the same color
-        let color = datum.color.clone().unwrap_or_else(|| {
-            legend
-                .iter()
-                .find(|entry| entry.kind == ChartDatumKind::Line && entry.label == title)
-                .map(|entry| entry.color.clone())
-                .unwrap_or_else(|| palette_color(index).to_string())
-        });
+        let color = series_color(datum, &legend);
 
         if !is_curve {
             let value = datum.value.max(0.0);
@@ -383,6 +373,17 @@ pub(crate) fn resolve_color(explicit: Option<&str>, title: &str, offset: usize) 
     })
 }
 
+/// Returns the explicit color of a bar or line datum, or else the color of its legend entry.
+fn series_color(datum: &ChartData, legend: &[LegendEntry]) -> String {
+    datum.color.clone().unwrap_or_else(|| {
+        legend
+            .iter()
+            .find(|entry| entry.kind == datum.kind && entry.label == datum.title)
+            .map(|entry| entry.color.clone())
+            .unwrap_or_else(|| resolve_color(None, &datum.title, 0))
+    })
+}
+
 fn build_legend(data: &[ChartData]) -> Vec<LegendEntry> {
     let mut seen = HashMap::<(String, ChartDatumKind), usize>::new();
     let mut legend = Vec::new();
@@ -560,6 +561,27 @@ mod tests {
         assert_eq!(layout.lines[0].level, None);
         let values = layout.lines[0].points.iter().map(|point| point.value);
         assert_eq!(values.collect::<Vec<_>>(), [10.0, 30.0]);
+    }
+
+    /// Bars have the color of their legend entry, in every group and position of the stack.
+    #[test]
+    fn matches_bar_and_legend_color() {
+        let layout = build_bar_layout(
+            vec![
+                ChartData::new("Lost", 20.0).group("2022"),
+                ChartData::new("Won", 10.0).group("2022"),
+                ChartData::new("Won", 15.0).group("2023"),
+                ChartData::new("Open", 5.0).group("2023").color("#ff0000"),
+            ],
+            None,
+        );
+
+        assert_eq!(layout.bars.len(), 4);
+        for bar in &layout.bars {
+            let entry = layout.legend.iter().find(|entry| entry.label == bar.title);
+            assert_eq!(entry.map(|entry| &entry.color), Some(&bar.color));
+        }
+        assert_eq!(layout.bars[3].color, "#ff0000");
     }
 
     /// Lines have the color of their legend entry, also without an explicit color.
