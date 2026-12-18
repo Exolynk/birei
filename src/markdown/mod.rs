@@ -3,6 +3,7 @@
 mod dom;
 mod download;
 mod effects;
+mod html;
 mod images;
 mod legacy;
 mod md;
