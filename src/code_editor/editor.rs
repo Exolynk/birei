@@ -879,9 +879,11 @@ pub fn CodeEditor(
         text.try_with(|text| text.split('\n').count()).unwrap_or(1)
     });
     let content_height_style = move || {
-        let line_count = line_count.try_get().unwrap_or(1) as f32;
-        let height_rem = (line_count * 0.92 * 1.55) + 1.5;
-        format!("--birei-code-editor-content-height: {height_rem}rem;")
+        let line_count = line_count.try_get().unwrap_or(1);
+        // 1.426rem is the line height at the font size of 0.92rem, rounded like in the stylesheet.
+        format!(
+            "--birei-code-editor-content-height: calc({line_count} * round(1.426rem, 1px) + 1.5rem);"
+        )
     };
 
     view! {
