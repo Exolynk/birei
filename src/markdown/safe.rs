@@ -107,7 +107,7 @@ pub(crate) fn safe_markdown_html(value: &str, images: Images) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::super::dom::markdown_from_html;
+    use super::super::from_html::tests::markdown_from_html;
     use super::*;
 
     /// Keeps standard Markdown formatting and safe links.

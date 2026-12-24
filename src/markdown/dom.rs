@@ -1,47 +1,20 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use html2md::parse_html;
 use js_sys::{Function, Reflect};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::JsValue;
 use web_sys::{window, HtmlElement, Node, Range};
 
+use super::from_html::{markdown_from_nodes, HtmlNode};
 use super::legacy::normalize_legacy_table_headers;
 use super::safe::{safe_markdown_html, Images};
 
 const MARKDOWN_IMAGE_SOURCE_ATTRIBUTE: &str = "data-birei-markdown-source";
 
-/// Converts rendered editor HTML back into normalized markdown.
-pub(crate) fn markdown_from_html(html: &str) -> String {
-    normalize_markdown(parse_html(html))
-}
-
-/// Converts the rendered editor DOM back into markdown while preserving original image sources.
+/// Converts the rendered editor DOM back into normalized markdown with the original image sources.
 pub(crate) fn markdown_from_editor(editor: &HtmlElement) -> String {
-    let Ok(node) = editor.clone_node_with_deep(true) else {
-        return markdown_from_html(&editor.inner_html());
-    };
-    let Ok(clone) = node.dyn_into::<HtmlElement>() else {
-        return markdown_from_html(&editor.inner_html());
-    };
-
-    if let Ok(nodes) = clone.query_selector_all("img") {
-        for index in 0..nodes.length() {
-            let Some(node) = nodes.item(index) else {
-                continue;
-            };
-            let Some(image) = node.dyn_ref::<web_sys::Element>() else {
-                continue;
-            };
-            let Some(source) = image.get_attribute(MARKDOWN_IMAGE_SOURCE_ATTRIBUTE) else {
-                continue;
-            };
-            let _ = image.set_attribute("src", &source);
-        }
-    }
-
-    markdown_from_html(&clone.inner_html())
+    normalize_markdown(markdown_from_nodes(&HtmlNode::children_of(editor)))
 }
 
 /// Renders markdown into HTML with the editor's enabled markdown features and safe targets only.

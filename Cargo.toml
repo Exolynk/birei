@@ -15,7 +15,6 @@ embedded-fonts = ["embedded-css", "dep:base64"]
 
 [dependencies]
 base64 = { version = "0.23", optional = true }
-html2md = "0.2"
 jiff = "1.1"
 js-sys = "0.3"
 leptos = "0.8"
@@ -24,6 +23,10 @@ qrcodegen = "1.8"
 uuid = "1"
 wasm-bindgen = "0.2"
 web-sys = { version = "0.3", features = ["CssStyleDeclaration", "DataTransfer", "Document", "DomRect", "DragEvent", "Element", "EventTarget", "File", "FileList", "HtmlButtonElement", "HtmlElement", "HtmlHeadElement", "HtmlInputElement", "HtmlSpanElement", "HtmlTextAreaElement", "MouseEvent", "MutationObserver", "MutationObserverInit", "Node", "NodeList", "PointerEvent", "Range", "ResizeObserver", "Selection", "Url", "ValidityState", "WheelEvent", "Window"] }
+
+[dev-dependencies]
+html5ever = "0.39"
+markup5ever_rcdom = "0.39"
 
 [build-dependencies]
 grass = "0.13"
