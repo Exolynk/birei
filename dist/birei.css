@@ -11471,7 +11471,9 @@
   --birei-code-editor-popup-bg: color-mix( in srgb, var(--birei-code-editor-bg) 98%, var(--birei-surface) 2% );
   --birei-code-editor-popup-border: color-mix( in srgb, var(--birei-code-editor-border) 88%, var(--birei-border) );
   --birei-code-editor-font: ui-monospace, "SFMono-Regular", "SF Mono", Consolas, "Liberation Mono", Menlo, monospace;
-  --birei-code-editor-line-height: 1.55;
+  /* Whole pixels: Safari rounds the lines of a textarea down, but not the height of the overlay
+   rows, so a fractional height would move the caret away from the text line by line. */
+  --birei-code-editor-line-height: round(1.55em, 1px);
   --birei-code-editor-inline-padding: 0.85rem;
   --birei-code-editor-block-padding: 0.75rem;
   --birei-code-editor-gutter-width: 3rem;
@@ -11577,7 +11579,7 @@
 
 /* One overlay row per text line; empty lines keep their height. */
 .birei-code-editor__line {
-  min-height: calc(var(--birei-code-editor-line-height) * 1em);
+  min-height: var(--birei-code-editor-line-height);
 }
 
 .birei-code-editor__viewport {
