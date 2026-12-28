@@ -15510,7 +15510,6 @@
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   justify-items: center;
-  min-height: 100%;
   padding-top: 0.1rem;
   position: relative;
 }
