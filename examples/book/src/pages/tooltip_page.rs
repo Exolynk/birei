@@ -50,14 +50,14 @@ pub fn TooltipPage() -> impl IntoView {
             <Card class="doc-card">
                     <span class="doc-card__kicker">"Common Triggers"</span>
                     <div class="doc-card__preview">
-                        <Tooltip content="Saves changes without leaving the current step.">
+                        <Tooltip content="Saves changes without leaving the current step." focusable=false>
                             <Button>"Save draft"</Button>
                         </Tooltip>
                         <Tooltip content="We only use this to send shipping updates.">
                             <Input placeholder="Email address"/>
                         </Tooltip>
                     </div>
-                    <CodeExample code={r#"<Tooltip content="Saves changes without leaving the current step.">
+                    <CodeExample code={r#"<Tooltip content="Saves changes without leaving the current step." focusable=false>
     <Button>"Save draft"</Button>
 </Tooltip>
 

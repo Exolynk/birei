@@ -25,13 +25,16 @@ pub fn Tooltip(
     children: Children,
     /// Plain-text tooltip content.
     #[prop(into)]
-    content: String,
+    content: Signal<String>,
     /// Preferred tooltip placement.
     #[prop(optional)]
     placement: TooltipPlacement,
     /// Delay before opening on hover in milliseconds.
     #[prop(optional, default = 1000)]
     delay_ms: i32,
+    /// Makes the trigger wrapper a tab stop. Disable it when the trigger is focusable itself.
+    #[prop(optional, default = true)]
+    focusable: bool,
     /// Additional class names applied to the trigger wrapper.
     #[prop(optional, into)]
     class: Option<String>,
@@ -173,7 +176,7 @@ pub fn Tooltip(
         <span
             class=class_name
             node_ref=trigger_ref
-            tabindex="0"
+            tabindex=focusable.then_some("0")
             aria-describedby=move || if is_open.try_get().unwrap_or_default() { tooltip_id_for_aria.clone() } else { String::new() }
             // Pointer and focus interactions intentionally differ: hover is delayed, focus is immediate.
             on:pointerenter=move |_| schedule_open()
@@ -190,7 +193,6 @@ pub fn Tooltip(
         >
             {children()}
             {move || {
-                let tooltip_content = content.clone();
                 let tooltip_id = tooltip_id_for_popup.clone();
                 is_open.try_get().unwrap_or_default().then(|| {
                     view! {
@@ -215,7 +217,7 @@ pub fn Tooltip(
                                 node_ref=tooltip_ref
                                 role="tooltip"
                             >
-                                {tooltip_content.clone()}
+                                {move || content.try_get().unwrap_or_default()}
                             </div>
                         </Portal>
                     }

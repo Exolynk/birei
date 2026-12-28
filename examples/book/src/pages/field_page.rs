@@ -68,7 +68,7 @@ pub fn FieldPage() -> impl IntoView {
                             on_value_change=Callback::new(move |next| due_date.set(next))
                         />
                     </Field>
-                    <Field label="Role" for_id="book-field-role">
+                    <Field label="Role" for_id="book-field-role" description="Decides which boards the member can open.">
                         <Select
                             id="book-field-role"
                             options=role_options.clone()
@@ -95,7 +95,7 @@ pub fn FieldPage() -> impl IntoView {
     <DateTimeInput id="due-date" mode=DateTimeInputMode::Date/>
 </Field>
 
-<Field label="Role" for_id="role">
+<Field label="Role" for_id="role" description="Decides which boards the member can open.">
     <Select id="role" options=role_options.clone()/>
 </Field>
 

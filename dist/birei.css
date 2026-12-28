@@ -12110,6 +12110,21 @@
   overflow-wrap: anywhere;
 }
 
+/* Label whose tooltip explains the field; the line leaves out the required asterisk. */
+.birei-field__described {
+  cursor: help;
+  max-width: 100%;
+}
+
+.birei-field__described .birei-label {
+  cursor: inherit;
+}
+
+.birei-field__described .birei-label > span:first-child {
+  text-decoration: underline dotted var(--birei-secondary);
+  text-underline-offset: 0.2em;
+}
+
 .birei-field__control {
   min-width: 0;
 }
